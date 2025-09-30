@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tiny Garden Simulator</title>
+<style>
+:root{
+  --panel:#ffffff; --accent:#4CAF50; --muted:#6b7280;
+  --soil-dark:#583913; --soil-light:#ad7b47;
+  font-family: Inter, 'Segoe UI', Roboto, Arial, sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;display:flex;align-items:center;justify-content:center;background:#e9f8ee}
+.loadingWrap{position:fixed;left:0;top:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:linear-gradient(180deg,#2e8b3a,#1e6b2b);z-index:9999;flex-direction:column;color:white}
+#progressBar{width:60%;height:14px;background:rgba(255,255,255,0.12);border-radius:10px;margin-top:14px;overflow:hidden}
+#progressFill{height:100%;width:0;background:white;border-radius:10px;transition:width 0.12s linear}
+
+.game{width:980px;background:var(--panel);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,0.12);overflow:hidden;display:grid;grid-template-columns:320px 1fr;border:4px solid #dff3e8;visibility:hidden}
+.sidebar{padding:18px;border-right:2px solid #eef7ef;background:linear-gradient(180deg,#f8fff9,#eefef4);height:100%}
+.title{font-weight:800;font-size:20px;color:#0d562b;margin-bottom:8px}
+.row{display:flex;gap:8px;align-items:center;margin-bottom:8px}
+.stats{font-size:13px;color:var(--muted);margin-bottom:6px}
+.money{font-size:20px;color:var(--accent);font-weight:700;margin-bottom:10px}
+.selectPlant{display:flex;flex-direction:column;gap:6px;margin-bottom:10px}
+.plantOption{padding:8px;border-radius:8px;background:#fff;border:1px solid #e8f7eb;cursor:pointer;display:flex;justify-content:space-between}
+.plantOption.active{box-shadow:inset 0 0 0 3px rgba(76,175,80,0.08);border-color:var(--accent)}
+.toolbar{display:flex;flex-direction:column;gap:8px;margin-top:6px}
+.tool{padding:10px;border-radius:10px;border:2px solid #e7f3ea;background:#fff;cursor:pointer;display:flex;justify-content:space-between;align-items:center}
+.tool.active{box-shadow:inset 0 0 0 3px rgba(76,175,80,0.12);border-color:var(--accent)}
+.small{font-size:12px;color:var(--muted)}
+.main{padding:16px;background:linear-gradient(180deg,#fbfff9,#f2fff3)}
+.hud{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.controls{display:flex;gap:8px;align-items:center}
+button{background:var(--accent);color:white;border:0;padding:8px 12px;border-radius:8px;cursor:pointer;font-weight:700;box-shadow:0 4px 10px rgba(0,0,0,0.08)}
+button.secondary{background:#f3fff5;color:#0b3f24;border:0;padding:6px 10px}
+.grid-wrap{background:linear-gradient(180deg,#eaf8ec,#e0f4e0);padding:12px;border-radius:10px;border:2px solid #d8efe0}
+.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:12px}
+.plot{height:110px;border-radius:10px;background:linear-gradient(180deg,#f9fff9,#eefbf0);border:2px solid #dff0df;position:relative;overflow:hidden;cursor:pointer;display:flex;align-items:flex-end;justify-content:center}
+.soil{position:absolute;left:0;right:0;bottom:0;height:44%;background:linear-gradient(180deg,var(--soil-light),var(--soil-dark));border-top:2px solid #5e3b1f;display:flex;align-items:center;justify-content:center;color:white;font-weight:700}
+.plant{position:absolute;bottom:44%;text-align:center;font-size:28px;opacity:0;transform:translateY(6%);transition:all 0.4s}
+.plant.show{opacity:1;transform:translateY(0)}
+.water-indicator{position:absolute;top:8px;left:8px;font-size:12px;background:rgba(255,255,255,0.95);padding:4px 6px;border-radius:8px}
+.log{margin-top:12px;font-size:13px;color:var(--muted);height:120px;overflow:auto;padding:8px;border-radius:8px;background:#fbfff9;border:1px solid #e8f4ea}
+.footer{font-size:12px;color:var(--muted);margin-top:10px;text-align:center}
+.pest-toggle{margin-top:12px}
+.pest-toggle button{background:#FF6B6B;color:white;padding:6px 10px;border-radius:6px;border:none;cursor:pointer}
+
+/* responsive */
+@media(max-width:920px){
+  .game{width:95%;grid-template-columns:1fr}
+  .grid{grid-template-columns:repeat(4,1fr)}
+  .plot{height:90px}
+}
+</style>
+</head>
+<body>
+
+<div class="loadingWrap" id="loadingScreen">
+  <div style="font-size:26px">🌱 Tiny Garden Simulator</div>
+  <div style="margin-top:8px">Loading…</div>
+  <div id="progressBar"><div id="progressFill"></div></div>
+</div>
+
+<div id="achToast"></div>
+
+<div class="game" id="gameDiv">
+  <aside class="sidebar">
+    <div class="title">🌼 Tiny Garden</div>
+    <div class="row"><div class="stats">Day: <strong id="day">1</strong></div></div>
+    <div class="money">$<span id="money">50</span></div>
+
+    <div class="selectPlant" id="plantSelector"></div>
+
+    <div class="toolbar">
+      <div class="tool active" data-tool="plant" id="tool-plant"><div>🌱 Plant</div></div>
+      <div class="tool" data-tool="water" id="tool-water"><div>💧 Water</div></div>
+      <div class="tool" data-tool="fert" id="tool-fert"><div>🌿 Fertilize</div></div>
+      <div class="tool" data-tool="harv" id="tool-harv"><div>🌸 Harvest</div></div>
+    </div>
+
+    <div class="pest-toggle">
+      <h3>Pests</h3>
+      <button id="togglePestsBtn">Enable Pests</button>
+    </div>
+
+    <div class="log" id="log"></div>
+    <div class="footer">Click a plot to use selected tool. Press Space to advance time.</div>
+  </aside>
+
+  <main class="main">
+    <div class="hud">
+      <div class="controls">
+        <button id="advance">Advance Time</button>
+        <button class="secondary" id="save">Save</button>
+        <button class="secondary" id="load">Load</button>
+      </div>
+      <div class="controls small">Seeds: <span id="seeds">5</span>&nbsp;&nbsp; Pots: <span id="pots">5</span></div>
+    </div>
+
+    <div class="grid-wrap">
+      <div class="grid" id="garden"></div>
+    </div>
+  </main>
+</div>
+
+<script>
+// ----------------------
+// Plants & State
+// ----------------------
+const PLANTS = {
+  carrot: { id:'carrot', name:'Carrot', emoji:'🥕', growthStages:3, growthChance:0.9, reward:2, seedCost:1 },
+  strawberry: { id:'strawberry', name:'Strawberry', emoji:'🍓', growthStages:3, growthChance:0.6, reward:5, seedCost:2 },
+  apple: { id:'apple', name:'Apple Tree', emoji:'🍎', growthStages:6, growthChance:0.18, reward:15, seedCost:6 }
+};
+
+let state = { day:1, timeOfDay:0, money:50, seeds:5, tool:'plant', plots:[], pots:5, pestStats:{ totalSquished:0 }, achievements:{} };
+
+// ----------------------
+// DOM refs
+// ----------------------
+const gardenEl = document.getElementById('garden');
+const moneyEl = document.getElementById('money');
+const dayEl = document.getElementById('day');
+const seedsEl = document.getElementById('seeds');
+const potsEl = document.getElementById('pots');
+const logEl = document.getElementById('log');
+const plantSelector = document.getElementById('plantSelector');
+
+let selectedPlantKey = 'carrot';
+let pestsEnabled = false;
+const toggleBtn = document.getElementById('togglePestsBtn');
+
+toggleBtn.addEventListener('click', ()=>{
+  pestsEnabled = !pestsEnabled;
+  toggleBtn.textContent = pestsEnabled ? 'Disable Pests':'Enable Pests';
+  addLog(`Pests ${pestsEnabled?'enabled':'disabled'}!`);
+});
+
+// ----------------------
+// UI Helpers
+// ----------------------
+function addLog(txt){ const d=document.createElement('div'); d.textContent=txt; logEl.prepend(d); }
+
+// ----------------------
+// Build plant selector
+// ----------------------
+function buildPlantOptions(){
+  plantSelector.innerHTML='';
+  Object.values(PLANTS).forEach(p=>{
+    const div=document.createElement('div');
+    div.classList.add('plantOption');
+    if(p.id===selectedPlantKey) div.classList.add('active');
+    div.textContent=`${p.emoji} ${p.name} ($${p.seedCost})`;
+    div.onclick=()=>{selectedPlantKey=p.id; buildPlantOptions();}
+    plantSelector.appendChild(div);
+  });
+}
+buildPlantOptions();
+
+// ----------------------
+// Garden Setup
+// ----------------------
+const PLOT_COUNT=18;
+for(let i=0;i<PLOT_COUNT;i++){
+  const plot={ planted:null, stage:0, watered:false, alive:true, pest:false };
+  state.plots.push(plot);
+  const div=document.createElement('div');
+  div.classList.add('plot'); div.dataset.idx=i;
+  div.innerHTML='<div class="soil"></div><div class="plant"></div><div class="water-indicator"></div>';
+  gardenEl.appendChild(div);
+  div.addEventListener('click',()=>useTool(i));
+}
+
+// ----------------------
+// Tools
+// ----------------------
+document.querySelectorAll('.tool').forEach(t=>{
+  t.addEventListener('click',()=>{ state.tool=t.dataset.tool; document.querySelectorAll('.tool').forEach(x=>x.classList.remove('active')); t.classList.add('active');});
+});
+
+function useTool(idx){
+  const plot=state.plots[idx];
+  const plant=PLANTS[selectedPlantKey];
+  switch(state.tool){
+    case 'plant':
+      if(plot.planted){ addLog('Plot occupied!'); return;}
+      if(state.seeds<plant.seedCost){ addLog('Not enough seeds!'); return;}
+      plot.planted=plant.id; plot.stage=0; plot.watered=false; plot.alive=true;
+      state.seeds-=plant.seedCost;
+      addLog(`Planted ${plant.name}`);
+      break;
+    case 'water':
+      if(!plot.planted){ addLog('Nothing to water'); return;}
+      plot.watered=true;
+      addLog('Watered the plant');
+      break;
+    case 'fert':
+      if(!plot.planted){ addLog('Nothing to fertilize'); return;}
+      plot.stage+=1; if(plot.stage>PLANTS[plot.planted].growthStages) plot.stage=PLANTS[plot.planted].growthStages;
+      addLog('Fertilized!');
+      break;
+    case 'harv':
+      if(!plot.planted || plot.stage<PLANTS[plot.planted].growthStages){ addLog('Not ready'); return;}
+      state.money+=PLANTS[plot.planted].reward;
+      addLog(`Harvested ${PLANTS[plot.planted].name} +$${PLANTS[plot.planted].reward}`);
+      plot.planted=null; plot.stage=0; plot.watered=false; plot.alive=true;
+      break;
+  }
+  renderAll();
+}
+
+// ----------------------
+// Render garden
+// ----------------------
+function renderAll(){
+  state.plots.forEach((p,idx)=>{
+    const plotEl=gardenEl.querySelector(`.plot[data-idx="${idx}"]`);
+    const plantEl=plotEl.querySelector('.plant');
+    const waterEl=plotEl.querySelector('.water-indicator');
+    if(p.planted){ plantEl.textContent=PLANTS[p.planted].emoji; plantEl.classList.add('show'); }
+    else{ plantEl.textContent=''; plantEl.classList.remove('show'); }
+    waterEl.textContent=p.watered?'💧':'';
+  });
+  moneyEl.textContent=state.money;
+  dayEl.textContent=state.day;
+  seedsEl.textContent=state.seeds;
+  potsEl.textContent=state.pots;
+
+  // Pests
+  state.plots.forEach((p, idx)=>{
+    const plotEl=gardenEl.querySelector(`.plot[data-idx="${idx}"]`);
+    const existing=plotEl.querySelector('.pest');
+    if(existing) existing.remove();
+    if(p.pest){
+      const pestDiv=document.createElement('div');
+      pestDiv.textContent='🐛';
+      pestDiv.classList.add('pest');
+      pestDiv.style.position='absolute'; pestDiv.style.top='5px'; pestDiv.style.right='5px'; pestDiv.style.cursor='pointer';
+      pestDiv.style.fontSize='20px';
+      pestDiv.addEventListener('click',()=>{ removePest(idx); });
+      plotEl.appendChild(pestDiv);
+    }
+  });
+}
+
+// ----------------------
+// Pest Functions
+// ----------------------
+function spawnPests(){
+  if(!pestsEnabled) return;
+  state.plots.forEach((p,idx)=>{
+    if(p.planted && p.alive && Math.random()<0.1 && !p.pest) { p.pest=true; addLog('A pest appeared!'); }
+  });
+  renderAll();
+}
+
+function removePest(idx){
+  const plot=state.plots[idx];
+  if(plot.pest){ plot.pest=false; state.money+=3; addLog('Pest removed +$3'); renderAll(); }
+}
+
+// ----------------------
+// Time Advance
+// ----------------------
+document.getElementById('advance').addEventListener('click',advanceDay);
+document.body.addEventListener('keydown',e=>{ if(e.code==='Space'){advanceDay();} });
+
+function advanceDay(){
+  state.day++;
+  state.plots.forEach(p=>{
+    if(p.planted && p.alive){
+      if(Math.random()<PLANTS[p.planted].growthChance) p.stage++;
+      if(p.stage>PLANTS[p.planted].growthStages) p.stage=PLANTS[p.planted].growthStages;
+      p.watered=false;
+    }
+  });
+  spawnPests();
+  renderAll();
+}
+
+// ----------------------
+// Save / Load
+// ----------------------
+document.getElementById('save').addEventListener('click',()=>{
+  localStorage.setItem('tinyGardenSave',JSON.stringify(state));
+  addLog('Game saved!');
+});
+document.getElementById('load').addEventListener('click',()=>{
+  const loaded=JSON.parse(localStorage.getItem('tinyGardenSave')||'{}');
+  if(loaded.plots){ state=loaded; renderAll(); addLog('Game loaded!'); }
+});
+
+// ----------------------
+// Loading Screen Simulation
+// ----------------------
+let loadProgress=0;
+const progressFill=document.getElementById('progressFill');
+const loadingScreen=document.getElementById('loadingScreen');
+const gameDiv=document.getElementById('gameDiv');
+const loadInterval=setInterval(()=>{
+  loadProgress+=Math.random()*15;
+  if(loadProgress>=100){ loadProgress=100; clearInterval(loadInterval); loadingScreen.style.display='none'; gameDiv.style.visibility='visible'; }
+  progressFill.style.width=loadProgress+'%';
+},200);
+</script>
+</body>
+</html>
